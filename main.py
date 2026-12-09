@@ -23,7 +23,7 @@ HOLD = {"action": "hold"}
 
 
 class Asset:
-    __slots__ = ("closes", "ema_fast", "ema_slow", "held", "pending", "entry", "peak", "bars")
+    __slots__ = ("closes", "ema_fast", "ema_slow", "held", "pending", "entry", "peak", "bars", "cooldown")
 
     def __init__(self):
         self.closes = []
@@ -34,6 +34,7 @@ class Asset:
         self.entry = None
         self.peak = 0.0
         self.bars = 0
+        self.cooldown = 0  # bars to wait after an exit before re-entering
 
 
 views = {}
@@ -68,6 +69,7 @@ def decide(line):
         else:
             v.held = False
             v.entry = None
+            v.cooldown = 8  # 2 hours: avoid churn re-entry after an exit
             traded = True
     v.pending = None
     v.closes.append(price)
@@ -84,7 +86,9 @@ def decide(line):
             v.pending = ("sell", t)
             return {"action": "sell", "pct": 100}
         return HOLD
-    if n >= MIN_BARS and n > MOM:
+    if v.cooldown > 0:
+        v.cooldown -= 1
+    if n >= MIN_BARS and n > MOM and v.cooldown == 0:
         momentum = price / v.closes[-1 - MOM] - 1
         if v.ema_fast > v.ema_slow and momentum > MOM_MIN:
             v.pending = ("buy", t)
